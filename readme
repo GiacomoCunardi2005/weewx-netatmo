@@ -2,24 +2,58 @@ netatmo - weewx driver for netatmo weather stations
 Copyright 2015 Matthew Wall
 Distributed under terms of the GPLv3
 
-This driver has two modes of operation.  It can use the netatmo API to obtain
-data from the netatmo servers, or it can parse the packets sent from a netatmo
-station.  The latter works only with netatmo firmware 101 (circa early 2015).
-Firmware 102 introduced arbitrary encryption in response to a poorly chosen
-decision to include the wifi password in network traffic sent to the netatmo
-servers.  Unfortunately, the encryption blocks end-users from accessing their
-data, while the netatmo stations might still send information such as the wifi
-password to the netatmo servers.
+Current status (development snapshot)
 
-By default this driver will operate in 'cloud' mode.
+The legacy driver has been ported to Python 3 syntax and imports with WeeWX 5.6,
+but it is not a working offline driver. Sniff mode was never implemented and
+now fails explicitly. The cloud client uses the obsolete OAuth password grant;
+it has not been migrated or verified against the current Netatmo API. Do not
+use these installation instructions as a claim of current cloud compatibility.
 
-Communication with the netatmo servers requires 4 things: username, password,
-client_id, and client_secret.  The username and password are the credentials
-used to access data at netatmo.com.  The client_id and client_secret must be
-obtained via the dev.netatmo.com web site.  Using these 4 things, the driver
-automatically obtains and updates the tokens needed to get data from the
-server.
+For offline protocol research, use the separate Python 3 tool described below.
+It does not decrypt the protocol or recover weather measurements. No personal
+captures or credentials are included in this repository.
+See docs/protocol-research.md for the Wi-Fi, USB, and firmware findings.
 
+Offline capture inspection
+--------------------------
+Install tshark (the command-line Wireshark tool), then find the TCP stream in
+Wireshark by filtering `tcp.port == 25050` and inspecting `tcp.stream`. Use a
+capture from the router or another point that sees both directions. Stream
+numbers are specific to each capture file.
+
+    python3 tools/netatmo_capture.py /path/to/capture.pcapng --stream 3
+
+The tool reconstructs each TCP direction and reports record types and sizes.
+It rejects gaps, conflicting retransmissions, and incomplete records; it does
+not print payloads. Captures that start in the middle of a stream may be
+misaligned even if their bytes happen to match the inferred format. The format
+was observed in a hardware v4 / firmware 300 capture and is not a published
+protocol specification. It may change across firmware versions.
+
+Passive USB inspection (experimental)
+-------------------------------------
+With a connected station and read permission on its hidraw device:
+
+    python3 tools/netatmo_usb.py /dev/hidraw1 --seconds 10
+
+To inspect a local dump of consecutive 58-byte HID reports:
+
+    python3 tools/netatmo_usb.py --capture /path/to/usb-input.bin
+
+The tool opens its input read-only and reports frame types and checksum errors
+without exposing report contents. The recurring pattern observed
+so far is not known to contain weather readings. Device paths vary; verify the
+USB vendor/product before using the tool. A disconnected device reports an
+error. The manufacturer recommends its wall adapter for normal operation.
+
+Run the tests with:
+
+    python3 -m unittest discover -s tests -v
+
+Reference: https://helpcenter.netatmo.com/hc/en-us/articles/11723950562962-Weather-Station-firmware-and-its-modules
+
+Legacy installation instructions (historical; not validated)
 
 ===============================================================================
 Installation instructions:
